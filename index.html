@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garden Show Scorekeeper</title>
+<style>
+:root{color-scheme:light;--ink:#253e32;--paper:#fbf5e5;--line:#c9bea0}
+*{box-sizing:border-box}
+body{margin:0;background:#ece6d5;color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:clamp(16px,4vw,48px)}
+h1,h2{font-family:Georgia,serif;margin:0 0 .55rem}
+h1{font-size:clamp(2.15rem,5vw,3.7rem);line-height:1.1}
+p{margin:.45rem 0 1rem;line-height:1.5}
+header{margin-bottom:1.5rem;border-bottom:2px solid #9a875b;padding-bottom:1rem}
+section,fieldset{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 16px;min-width:0}
+.track,.players{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:12px}
+.track{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
+.track label{display:grid;gap:6px;font-weight:700}
+input,select,button{font:inherit;color:inherit;border:1px solid #8d957e;border-radius:7px;background:#fffdf5;padding:8px;min-width:0}
+select,input[name=playerName]{width:100%}
+input[type=number]{width:100%;text-align:center}
+legend{font-weight:700;padding:0 6px}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:.91rem}
+th,td{padding:5px;text-align:left}
+td:nth-child(n+2),thead th:nth-child(n+2){text-align:center;width:24%}
+tbody th{font-weight:500}
+.dot{display:inline-block;width:.67rem;height:.67rem;border-radius:100%;margin-right:.35rem}
+.buttons{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px}
+button{cursor:pointer;font-weight:650}
+button[type=submit]{background:#315640;color:white;border-color:#315640}
+button:disabled{cursor:default;opacity:.55}
+#error{color:#992c25;font-weight:650}
+.rank{padding:0;list-style:none}
+.rank li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+</style>
+</head>
+<body><main>
+<header><h1>Garden Show</h1><h2>Scorekeeper</h2></header>
+<form id="game">
+<section><h2>Final flower order</h2><p>Pick the flowers in the same left-to-right order as the tokens on the mat.</p><div id="track" class="track"></div></section>
+<div class="buttons"><label for="playerCount">Players</label><select id="playerCount" style="width:auto"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></div>
+<p>Before counting, move matching flowers from your hand into displays you already started. Count played Wild Bouquets as the flowers they joined. Enter any Wild Bouquets still in hand on their own row.</p>
+<div class="players" id="players"></div>
+<div class="buttons"><button type="submit">Calculate scores</button><button type="reset">Reset</button></div>
+<p id="error" role="alert"></p>
+</form>
+<section id="results" aria-live="polite" hidden><h2 id="winner"></h2><ol class="rank" id="rank"></ol></section>
+</main>
+<script>
+const flowers = [
+  ['Red Rose','#a82f3c'], ['Orange California Poppy','#c45b20'],
+  ['Yellow Sunflower','#d89a12'], ['Green Zinnia','#698023'],
+  ['Blue Cornflower','#3558af'], ['Purple Iris','#81539b']
+];
+const values = [1,2,2,3,3,4];
+const track = document.querySelector('#track');
+const form = document.querySelector('#game');
+const playerCount = document.querySelector('#playerCount');
+const players = document.querySelector('#players');
+const error = document.querySelector('#error');
+const results = document.querySelector('#results');
+const winner = document.querySelector('#winner');
+const rank = document.querySelector('#rank');
+
+function score(order, display, hand, wild) {
+  const points = order.reduce((total, flower, slot) =>
+    total + values[slot] * (display[flower] - hand[flower]), -2 * wild);
+  return {points, tie: order.slice().reverse().map(flower => display[flower])};
+}
+function compare(a,b) {
+  if (b.points !== a.points) return b.points - a.points;
+  for (const [i,count] of a.tie.entries()) {
+    if (count !== b.tie[i]) return b.tie[i] - count;
+  }
+  return 0;
+}
+function updatePlayers() {
+  Array.from(players.children).forEach((panel,i) => {
+    panel.hidden = i >= Number(playerCount.value);
+    panel.disabled = panel.hidden;
+  });
+}
+
+track.innerHTML = values.map((value,slot) =>
+  '<label>Space '+(slot+1)+' · '+value+(value===1?' point':' points')+
+  '<select required><option value="">Choose flower</option>'+
+  flowers.map(([name],i) => '<option value="'+i+'">'+name+'</option>').join('')+
+  '</select></label>').join('');
+for (let i=0; i<8; i++) {
+  const panel = document.createElement('fieldset');
+  panel.innerHTML = '<legend>Player '+(i+1)+'</legend><input name="playerName" aria-label="Player '+(i+1)+' name" placeholder="Player '+(i+1)+'">'+
+    '<table><thead><tr><th scope="col">Flower</th><th scope="col">Display</th><th scope="col">In hand</th></tr></thead><tbody>'+
+    flowers.map(([name,color]) => '<tr><th scope="row"><span class="dot" style="background:'+color+'"></span>'+name+'</th>'+
+      '<td><input type="number" min="0" step="1" name="display" placeholder="0" aria-label="'+name+' displayed"></td>'+
+      '<td><input type="number" min="0" step="1" name="hand" placeholder="0" aria-label="'+name+' in hand"></td></tr>').join('')+
+    '<tr><th scope="row">Wild Bouquet</th><td></td><td><input type="number" min="0" step="1" name="wild" placeholder="0" aria-label="Wild Bouquets in hand"></td></tr></tbody></table>';
+  players.append(panel);
+}
+updatePlayers();
+function clearResult() { results.hidden = true; error.textContent = ''; }
+form.addEventListener('input',clearResult);
+playerCount.addEventListener('change',updatePlayers);
+form.addEventListener('reset',() => { clearResult(); setTimeout(updatePlayers,0); });
+form.addEventListener('submit',event => {
+  event.preventDefault();
+  const order = Array.from(track.querySelectorAll('select'),select => Number(select.value));
+  if (new Set(order).size !== flowers.length) {
+    clearResult();
+    error.textContent = 'Use each flower once in the final token order.';
+    return;
+  }
+  const standings = Array.from(players.children).slice(0,Number(playerCount.value)).map((panel,i) => {
+    const counts = name => Array.from(panel.querySelectorAll('[name='+name+']'),field => Number(field.value));
+    return {...score(order,counts('display'),counts('hand'),counts('wild')[0]),
+      name:panel.querySelector('[name=playerName]').value.trim() || 'Player '+(i+1)};
+  }).sort(compare);
+  const leaders = standings.filter(player => compare(player,standings[0]) === 0);
+  winner.textContent = leaders.map(player=>player.name).join(' and ') + (leaders.length===1 ? ' wins!' : ' tie for first');
+  rank.replaceChildren(...standings.map(player => {
+    const item = document.createElement('li');
+    const name = document.createElement('span');
+    const points = document.createElement('strong');
+    name.textContent = player.name;
+    points.textContent = player.points + (player.points===1 ? ' point' : ' points');
+    item.append(name,points);
+    return item;
+  }));
+  results.hidden = false;
+  results.scrollIntoView({block:'nearest'});
+});
+</script>
+</body>
+</html>
